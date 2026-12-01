@@ -104,6 +104,23 @@ async function normalizeSignedDrawing(buffer){
  if(!window.JSZip)throw Error('Pustaka perbaikan Excel belum tersedia. Muat ulang halaman.');
  const zip=await window.JSZip.loadAsync(buffer);
  for(const name of Object.keys(zip.files)){
+  if(/^xl\/worksheets\/sheet\d+\.xml$/.test(name)){
+   const xml=await zip.file(name).async('string');
+   const doc=new DOMParser().parseFromString(xml,'application/xml');
+   if(doc.getElementsByTagName('parsererror').length)throw Error('Struktur worksheet Excel tidak valid.');
+   const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+   let changed=false;
+   for(const setup of Array.from(doc.getElementsByTagNameNS(ns,'pageSetup'))){
+    for(const attr of ['horizontalDpi','verticalDpi']){
+     if(setup.hasAttribute(attr)){
+      const dpi=Number(setup.getAttribute(attr));
+      if(!Number.isInteger(dpi)||dpi<=0||dpi>2147483647){setup.removeAttribute(attr);changed=true;}
+     }
+    }
+   }
+   if(changed)zip.file(name,new XMLSerializer().serializeToString(doc));
+   continue;
+  }
   if(!/^xl\/drawings\/drawing\d+\.xml$/.test(name))continue;
   const xml=await zip.file(name).async('string');
   const doc=new DOMParser().parseFromString(xml,'application/xml');
